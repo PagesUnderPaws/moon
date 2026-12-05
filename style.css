@@ -38,6 +38,12 @@ textarea{width:100%;min-height:130px;font:inherit;padding:.8rem;border:1px solid
 .footnote{font-size:.92rem;color:var(--muted);border-top:1px solid var(--line);padding-top:.7rem;margin:1.4rem 0}.footnote-ref{text-decoration:none}
 .reveal{font-size:1.2rem;text-align:center;padding:2rem}.reveal strong{font-size:1.45rem}
 .comment-quote{white-space:pre-wrap;background:#fff;border-left:3px solid var(--line);padding:.75rem 1rem;margin:.6rem 0}.moon-name{font-family:system-ui,sans-serif;font-size:1.25rem;font-weight:700}
+#discussionText{display:block;margin:.35rem 0 .75rem}
+#discussionComments{margin-top:1rem}
+.discussion-comment{border-top:1px solid var(--line);padding-top:.8rem;margin-top:.8rem;overflow-wrap:anywhere}
+.discussion-comment p{white-space:pre-wrap;margin:.25rem 0 0}
+#startOverDialog{width:min(32rem,calc(100% - 2rem));color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:1.4rem}
+#startOverDialog::backdrop{background:rgba(29,29,27,.55)}
 .code-buttons button{min-width:5rem;font-size:1.2rem}.mode-tag{font-family:system-ui,sans-serif;font-size:.82rem;background:var(--accent2);padding:.2rem .45rem;border-radius:999px;color:var(--accent)}
 #testPanel{position:fixed;right:.7rem;bottom:.7rem;z-index:99;max-width:280px;background:#111;color:#fff;border-radius:8px;padding:.7rem;font-family:system-ui,sans-serif;font-size:.8rem;box-shadow:0 4px 20px rgba(0,0,0,.25)}#testPanel button{font-family:inherit;font-size:.75rem;padding:.35rem .5rem;margin:.15rem;background:#fff;color:#111;border-color:#ddd}
 footer{max-width:var(--max);margin:0 auto 3rem;padding:0 1rem;color:var(--muted);font-size:.88rem}

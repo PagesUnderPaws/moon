@@ -2,6 +2,9 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
+  const RESPONSE_URL = 'https://script.google.com/macros/s/AKfycbzLavKDTGVXaTKuSpT66OYdDX6bm8pPnpK8Sz6wk-P6LJHGwzFsIpxiNWYyafhL0vgA/exec';
+  const TEST_MODE = new URLSearchParams(location.search).get('test') === '1';
+  const DISCUSSION_KEY = 'moonDiscussionIdentity';
 
   const ENDING_URLS = {
     published: 'text/published-ending.html',
@@ -26,9 +29,108 @@
 
   let novelSections = [];
   let endingCache = {};
+  let surveyKey;
+  let discussionIdentity = storedIdentity();
+  let restartMode;
+  let saving = false;
+  let nameRequestKey;
+  let pendingComparison;
+  let pendingPostReveal;
+  let pendingComment;
+  let resultsRequest = 0;
 
   function saveState(){
+    if (TEST_MODE) return;
     try { localStorage.setItem('moonABState', JSON.stringify(state)); } catch (_) {}
+  }
+
+  function storedIdentity(){
+    if (TEST_MODE) return null;
+    try {
+      const saved = JSON.parse(localStorage.getItem(DISCUSSION_KEY));
+      if (typeof saved?.key === 'string' && (typeof saved.name === 'string' || saved.name === null)) return saved;
+    } catch (_) {}
+    return null;
+  }
+
+  function saveIdentity(identity){
+    discussionIdentity = identity;
+    if (!TEST_MODE) {
+      try {
+        if (identity) localStorage.setItem(DISCUSSION_KEY, JSON.stringify(identity));
+        else localStorage.removeItem(DISCUSSION_KEY);
+      } catch (_) {}
+    }
+    updateDiscussionAccess();
+  }
+
+  function updateDiscussionAccess(){
+    $('#returnDiscussion').classList.toggle('hidden', TEST_MODE || !discussionIdentity);
+  }
+
+  function makeKey(){
+    return Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2,'0')).join('');
+  }
+
+  async function responseRequest(action, data = {}){
+    if (TEST_MODE) {
+      if (action === 'claimName') return {name:'LunarMoth-000'};
+      if (!action) return {votes:{published:0, alternative:0, none:0}, comments:[]};
+      return {};
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    const options = {credentials:'omit', cache:'no-store', signal:controller.signal};
+    if (action) {
+      options.method = 'POST';
+      // A plain-text JSON body keeps this cross-origin request compatible with Apps Script.
+      options.headers = {'Content-Type':'text/plain;charset=UTF-8'};
+      options.body = JSON.stringify({action, ...data});
+    }
+    let result;
+    try {
+      const response = await fetch(RESPONSE_URL, options);
+      if (!response.ok) throw new Error('Request failed');
+      result = await response.json();
+    } catch (_) {
+      throw new Error('The response service could not be reached. Please try again.');
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (result?.ok !== true) throw new Error(result?.error || 'The request could not be completed. Please try again.');
+    return result;
+  }
+
+  function setMessage(element, text){
+    element.textContent = text;
+    element.classList.toggle('hidden', !text);
+  }
+
+  function lockAnswers(form, submit){
+    form.querySelectorAll('input, textarea, button').forEach(control=>{
+      if (control !== submit) control.disabled = true;
+    });
+  }
+
+  async function saveWithFeedback(button, errorOut, label, operation){
+    if (saving) return;
+    saving = true;
+    const originalLabel = button.textContent;
+    const formControls = button.form ? [...button.form.querySelectorAll('button, input, textarea')] : [button];
+    const controls = [...formControls, $('#homeBtn')].filter(control => !control.disabled);
+    controls.forEach(control => control.disabled = true);
+    button.textContent = label;
+    setMessage(errorOut, '');
+    try {
+      await operation();
+    } catch (error) {
+      setMessage(errorOut, error.message);
+      errorOut.scrollIntoView({behavior:'smooth', block:'center'});
+    } finally {
+      controls.forEach(control => control.disabled = false);
+      button.textContent = originalLabel;
+      saving = false;
+    }
   }
 
   function show(id){
@@ -159,7 +261,7 @@
       <div class="q"><label>1. How much did you enjoy this ending?</label><div class="scale">${makeScale(which+'_enjoy')}</div><div class="scale-note"><span>1 · not at all</span><span>9 · extremely</span></div></div>
       <div class="q"><label>2. How well did this ending fit the novel that came before it?</label><div class="scale">${makeScale(which+'_fit')}</div><div class="scale-note"><span>1 · very poorly</span><span>9 · extremely well</span></div></div>
       <div class="q"><label>3. How satisfying did you find it as an ending to the novel?</label><div class="scale">${makeScale(which+'_satisfying')}</div><div class="scale-note"><span>1 · not at all</span><span>9 · extremely</span></div></div>
-      <div class="q"><label>4. Optional: What are your thoughts on this ending?</label><textarea name="${which}_thoughts"></textarea><p class="small muted">Optional comments may contribute to an anonymous aggregate summary shown after the reveal.</p></div>
+      <div class="q"><label>4. Optional: What are your thoughts on this ending?</label><textarea name="${which}_thoughts" maxlength="49999"></textarea><p class="small muted">Optional comments may contribute to an anonymous aggregate summary shown after the reveal.</p></div>
       <p id="${which}SurveyError" class="small warning hidden" role="alert"></p>
       <div class="actions"><button type="button" class="secondary surveyBack" data-which="${which}">Back</button><button type="button" class="surveyContinue" data-which="${which}">Continue</button></div>`;
   }
@@ -173,6 +275,7 @@
     $('#screeningForm').reset();
     $('#compareForm').reset();
     $('#postRevealForm').reset();
+    $$('#compareForm :disabled, #postRevealForm :disabled').forEach(control => control.disabled = false);
     $('#screeningError').classList.add('hidden');
     $('#compareError').classList.add('hidden');
     $('#postRevealError').classList.add('hidden');
@@ -194,18 +297,6 @@
     }
     err.classList.add('hidden');
     return true;
-  }
-
-  function getMoonName(){
-    const key='moonDiscussionName';
-    try {
-      const existing=localStorage.getItem(key); if(existing) return existing;
-    } catch (_) {}
-    const first=['Lunar','Moon','Crater','Cavorite','Silver','Blue','Orbit','Eclipse','Mare','Starlit'];
-    const second=['Moth','Fox','Hare','Badger','Owl','Marten','Crow','Beetle','Voyager','Selenite'];
-    const name=`${first[Math.floor(Math.random()*first.length)]}${second[Math.floor(Math.random()*second.length)]}-${Math.floor(100+Math.random()*900)}`;
-    try { localStorage.setItem(key,name); } catch (_) {}
-    return name;
   }
 
   function firstKindLabel(){ return state.order[0] === 'published' ? 'Published ending' : 'Alternative ending'; }
@@ -234,19 +325,127 @@
     $('#firstCommentOut').textContent=f || 'No comment entered.';
     $('#secondCommentOut').textContent=s || 'No comment entered.';
     $('#preferenceCommentOut').textContent=w || 'No comment entered.';
-    $('#discussionName').textContent=getMoonName();
+  }
+
+  async function refreshSharedResults(){
+    const request = ++resultsRequest;
+    setMessage($('#sharedResultsStatus'), 'Loading reader votes and comments…');
+    $('#retrySharedResults').classList.add('hidden');
+    try {
+      const {votes, comments} = await responseRequest();
+      if (request !== resultsRequest) return;
+      $('#publishedVotes').textContent = votes.published;
+      $('#alternativeVotes').textContent = votes.alternative;
+      $('#noPreferenceVotes').textContent = votes.none;
+      $('#voteTotals').classList.remove('hidden');
+      const posts = comments.map(comment => {
+        const post = document.createElement('article');
+        post.className = 'discussion-comment';
+        const author = document.createElement('strong');
+        author.textContent = comment.name;
+        const text = document.createElement('p');
+        text.textContent = comment.text;
+        post.append(author, text);
+        return post;
+      });
+      $('#discussionComments').replaceChildren(...posts);
+      $('#discussionEmpty').classList.toggle('hidden', posts.length > 0);
+      setMessage($('#sharedResultsStatus'), '');
+    } catch (_) {
+      if (request !== resultsRequest) return;
+      setMessage($('#sharedResultsStatus'), 'Reader votes and comments could not be loaded.');
+      $('#retrySharedResults').classList.remove('hidden');
+    }
+  }
+
+  function renderDiscussionName(){
+    const name = discussionIdentity?.name || '';
+    $('#discussionName').textContent = name;
+    $('#discussionForm').classList.toggle('hidden', !name);
+  }
+
+  async function loadDiscussionName(){
+    if (discussionIdentity?.name || !discussionIdentity || nameRequestKey === discussionIdentity.key) return;
+    const key = discussionIdentity.key;
+    nameRequestKey = key;
+    setMessage($('#discussionNameStatus'), 'Preparing your creature name…');
+    $('#retryDiscussionName').classList.add('hidden');
+    try {
+      const {name} = await responseRequest('claimName', {identityKey:key});
+      if (discussionIdentity?.key !== key) return;
+      saveIdentity({key, name});
+      renderDiscussionName();
+      setMessage($('#discussionNameStatus'), '');
+    } catch (error) {
+      if (discussionIdentity?.key !== key) return;
+      setMessage($('#discussionNameStatus'), error.message);
+      $('#retryDiscussionName').classList.remove('hidden');
+    } finally {
+      if (nameRequestKey === key) nameRequestKey = null;
+    }
+  }
+
+  function openResults(personal){
+    $$('.personal-result').forEach(element => element.classList.toggle('hidden', !personal));
+    if (personal) {
+      renderResults();
+      if (!discussionIdentity) saveIdentity({key:makeKey(), name:null});
+    }
+    renderDiscussionName();
+    setMessage($('#discussionError'), '');
+    setMessage($('#discussionSuccess'), '');
+    show('results');
+    void refreshSharedResults();
+    void loadDiscussionName();
+  }
+
+  function startQuestionnaire(mode){
+    if (discussionIdentity) saveIdentity(null);
+    surveyKey = makeKey();
+    pendingComparison = null;
+    pendingPostReveal = null;
+    pendingComment = null;
+    $('#discussionForm').reset();
+    $('#discussionText').disabled = false;
+    setMessage($('#discussionNameStatus'), '');
+    $('#retryDiscussionName').classList.add('hidden');
+    Object.assign(state,{
+      mode, bookCode:null, readBefore:null, recognise:null, knowDifference:null, blindness:null,
+      readAhead:null, order:[], readerIndex:0, firstRatings:{}, secondRatings:{}, comparison:{}, postReveal:{}
+    });
+    resetFormsForNewRun();
+    buildSurveys();
+    saveState();
+    show(mode === 'online' ? 'screening' : 'bookCode');
+  }
+
+  function requestStart(mode){
+    if (!discussionIdentity?.name) {
+      startQuestionnaire(mode);
+      return;
+    }
+    restartMode = mode;
+    $$('[data-current-name]').forEach(element => element.textContent = discussionIdentity.name);
+    setMessage($('#startOverError'), '');
+    $('#startOverDialog').showModal();
   }
 
   // Home and mode selection
   $('#homeBtn').addEventListener('click',()=>show('home'));
-  $('#startOnline').addEventListener('click',()=>{
-    Object.assign(state,{mode:'online',bookCode:null,readAhead:null,order:[],readerIndex:0,firstRatings:{},secondRatings:{},comparison:{},postReveal:{}});
-    resetFormsForNewRun(); buildSurveys(); saveState(); show('screening');
+  $('#startOnline').addEventListener('click',()=>requestStart('online'));
+  $('#startBook').addEventListener('click',()=>requestStart('book'));
+  $('#returnDiscussion').addEventListener('click',()=>openResults(false));
+  $('#startOverDialog').addEventListener('cancel',event=>{
+    if (saving) event.preventDefault();
   });
-  $('#startBook').addEventListener('click',()=>{
-    Object.assign(state,{mode:'book',bookCode:null,readAhead:null,order:[],readerIndex:0,firstRatings:{},secondRatings:{},comparison:{},postReveal:{}});
-    resetFormsForNewRun(); buildSurveys(); saveState(); show('bookCode');
+  $('#beginAgain').addEventListener('click',event=>{
+    void saveWithFeedback(event.currentTarget, $('#startOverError'), 'Beginning again…', async ()=>{
+      await responseRequest('retireName', {identityKey:discussionIdentity.key});
+      $('#startOverDialog').close();
+      startQuestionnaire(restartMode);
+    });
   });
+  updateDiscussionAccess();
   $('#bookCodeBack').addEventListener('click',()=>show('home'));
   $$('[data-book-code]').forEach(btn=>btn.addEventListener('click',()=>{
     setBookOrder(btn.dataset.bookCode); buildSurveys(); saveState(); show('screening');
@@ -345,17 +544,29 @@
   buildSurveys();
 
   $('#compareBack').addEventListener('click',()=>show('survey2'));
-  $('#compareContinue').addEventListener('click',()=>{
+  $('#compareContinue').addEventListener('click',event=>{
     const form=$('#compareForm');
-    if(!answered(form,'preferred') || !answered(form,'publishedGuess') || !answered(form,'confidence')){
-      $('#compareError').classList.remove('hidden');
-      $('#compareError').scrollIntoView({behavior:'smooth',block:'center'}); return;
+    if (!pendingComparison) {
+      if(!answered(form,'preferred') || !answered(form,'publishedGuess') || !answered(form,'confidence')){
+        setMessage($('#compareError'), 'Please answer questions 1–3 before continuing. Question 4 is optional.');
+        $('#compareError').scrollIntoView({behavior:'smooth',block:'center'}); return;
+      }
+      pendingComparison = values(form);
+      lockAnswers(form, event.currentTarget);
     }
-    $('#compareError').classList.add('hidden');
-    state.comparison=values(form); saveState();
-    const publishedPosition=state.order[0]==='published'?'first':'second';
-    $('#revealText').innerHTML=`<p><strong>The ${publishedPosition} ending was the version published by H. G. Wells.</strong></p><p>The other is a reconstructed alternative final act created for this project, with generative AI used during drafting and revision.</p>`;
-    show('reveal');
+    const comparison = pendingComparison;
+    void saveWithFeedback(event.currentTarget, $('#compareError'), 'Saving your vote…', async ()=>{
+      await responseRequest('submitSurvey', {surveyKey, survey:{
+        mode:state.mode, bookCode:state.bookCode, order:state.order,
+        readBefore:state.readBefore, recognise:state.recognise, knowDifference:state.knowDifference,
+        readAhead:state.readAhead, firstRatings:state.firstRatings, secondRatings:state.secondRatings, comparison
+      }});
+      state.comparison = comparison;
+      saveState();
+      const publishedPosition=state.order[0]==='published'?'first':'second';
+      $('#revealText').innerHTML=`<p><strong>The ${publishedPosition} ending was the version published by H. G. Wells.</strong></p><p>The other is a reconstructed alternative final act created for this project, with generative AI used during drafting and revision.</p>`;
+      show('reveal');
+    });
   });
 
   $$('input[name="changed"]').forEach(x=>x.addEventListener('change',()=>{
@@ -363,32 +574,70 @@
     $('#newPreferenceWrap').classList.toggle('hidden',!yes);
   }));
 
-  $('#postRevealContinue').addEventListener('click',()=>{
+  $('#postRevealContinue').addEventListener('click',event=>{
     const form=$('#postRevealForm');
-    const changed=form.querySelector('input[name="changed"]:checked')?.value;
-    const mainMissing=!answered(form,'surprise') || !changed;
-    const newPreferenceMissing=changed==='yes' && !answered(form,'newPreference');
-    if(mainMissing || newPreferenceMissing){
-      $('#postRevealError').textContent = mainMissing
-        ? 'Please answer both questions before continuing.'
-        : 'Please tell us which ending you prefer now before continuing.';
-      $('#postRevealError').classList.remove('hidden');
-      $('#postRevealError').scrollIntoView({behavior:'smooth',block:'center'}); return;
+    if (!pendingPostReveal) {
+      const changed=form.querySelector('input[name="changed"]:checked')?.value;
+      const mainMissing=!answered(form,'surprise') || !changed;
+      const newPreferenceMissing=changed==='yes' && !answered(form,'newPreference');
+      if(mainMissing || newPreferenceMissing){
+        $('#postRevealError').textContent = mainMissing
+          ? 'Please answer both questions before continuing.'
+          : 'Please tell us which ending you prefer now before continuing.';
+        $('#postRevealError').classList.remove('hidden');
+        $('#postRevealError').scrollIntoView({behavior:'smooth',block:'center'}); return;
+      }
+      pendingPostReveal = values(form);
+      lockAnswers(form, event.currentTarget);
     }
-    $('#postRevealError').classList.add('hidden');
-    state.postReveal=values(form); saveState(); renderResults(); show('results');
+    const postReveal = pendingPostReveal;
+    void saveWithFeedback(event.currentTarget, $('#postRevealError'), 'Saving your response…', async ()=>{
+      await responseRequest('submitPostReveal', {surveyKey, postReveal});
+      state.postReveal = postReveal;
+      saveState();
+      openResults(true);
+    });
+  });
+
+  $('#retrySharedResults').addEventListener('click',refreshSharedResults);
+  $('#retryDiscussionName').addEventListener('click',loadDiscussionName);
+  $('#discussionForm').addEventListener('submit',event=>{
+    event.preventDefault();
+    const field = $('#discussionText');
+    const text = field.value.trim();
+    if (!text) {
+      setMessage($('#discussionError'), 'Please enter a comment before posting.');
+      field.focus();
+      return;
+    }
+    const identityKey = discussionIdentity?.key;
+    if (!identityKey || saving) return;
+    if (pendingComment?.text !== text) pendingComment = {key:makeKey(), text};
+    const commentKey = pendingComment.key;
+    field.disabled = true;
+    setMessage($('#discussionSuccess'), '');
+    void saveWithFeedback($('#postDiscussion'), $('#discussionError'), 'Posting…', async ()=>{
+      await responseRequest('postComment', {identityKey, commentKey, text});
+      pendingComment = null;
+      field.value = '';
+      field.disabled = false;
+      setMessage($('#discussionSuccess'), 'Comment posted.');
+      void refreshSharedResults();
+    });
   });
 
   // Hidden developer/test controls. Append ?test=1 to the URL.
-  if(new URLSearchParams(location.search).get('test')==='1'){
+  if(TEST_MODE){
     const panel=document.createElement('div'); panel.id='testPanel';
-    panel.innerHTML='<b>Test mode</b><br>' + [
+    panel.innerHTML='<b>Test mode · sample responses only</b><br>' + [
       ['Home','home'],['Codes','bookCode'],['Screening','screening'],['Book 1','bookFirst'],['Survey 1','survey1'],['Book 2','bookSecond'],['Survey 2','survey2'],['Compare','compare'],['Reveal','reveal'],['Results','results']
     ].map(([label,id])=>`<button type="button" data-jump="${id}">${label}</button>`).join('') + '<br><button type="button" data-test-order="published">Online: Wells first</button><button type="button" data-test-order="alternative">Online: Alt first</button>';
     document.body.appendChild(panel);
     panel.addEventListener('click',async e=>{
+      if (saving) return;
       const jump=e.target.dataset.jump;
-      if(jump){ if(jump==='results') renderResults(); show(jump); }
+      if(jump==='results') openResults(true);
+      else if(jump) show(jump);
       const first=e.target.dataset.testOrder;
       if(first){ state.mode='online'; state.order=first==='published'?['published','alternative']:['alternative','published']; buildSurveys(); await loadNovel(); $('#secondEndingText').innerHTML=await loadEnding(state.order[1]); renderEndingChapterNav('#secondEndingChapterNav','secondEndingText','XXV'); $('#firstEndingText').innerHTML=await loadEnding(state.order[0]); renderEndingChapterNav('#firstEndingChapterNav','firstEndingText','XXV'); show('screening'); }
     });

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>The First Men in the Moon — A/B Edition</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=responses">
 </head>
 <body>
 <header>
@@ -22,9 +22,11 @@
       <h2>How it works</h2>
       <p>Choose whether you are reading here or from a printed copy. You will answer three short questions before beginning. The two final acts are presented in different orders so that the first ending is not always the same one.</p>
       <p class="muted">Please do not search for the ending or skip ahead to the reveal if you want your response to remain blinded.</p>
+      <p class="muted">Please keep this tab open while you read. If you close or reload it, the questionnaire will start again.</p>
       <div class="actions">
         <button id="startOnline" type="button">Read online</button>
         <button id="startBook" class="secondary" type="button">I have the book</button>
+        <button id="returnDiscussion" class="secondary hidden" type="button">Return to discussion</button>
       </div>
     </div>
     <div class="card" id="buy">
@@ -54,6 +56,7 @@
   <section id="screening" class="app-screen">
     <div class="progress">Step 1 of 7 · Before you read</div>
     <h2>Before you begin</h2>
+    <p class="small muted">Your answers are saved for this project. Shared results show vote totals, and you can post publicly under a creature name after the reveal.</p>
     <form id="screeningForm" class="card" novalidate>
       <fieldset class="q"><legend>1. Before today, had you read the published novel?</legend><div class="choices"><label><input type="radio" name="readBefore" value="yes">Yes</label><label><input type="radio" name="readBefore" value="no">No</label></div></fieldset>
       <fieldset class="q"><legend>2. Before beginning this experiment, did you remember the published ending well enough that you expected you would recognise it if you saw it?</legend><div class="choices"><label><input type="radio" name="recognise" value="yes">Yes</label><label><input type="radio" name="recognise" value="no">No</label></div></fieldset>
@@ -133,7 +136,7 @@
       <fieldset class="q"><legend>1. Which ending did you prefer overall?</legend><div class="choices"><label><input type="radio" name="preferred" value="first">First ending</label><label><input type="radio" name="preferred" value="second">Second ending</label><label><input type="radio" name="preferred" value="none">No preference</label></div></fieldset>
       <fieldset class="q"><legend>2. Which ending do you think appeared in the published novel?</legend><div class="choices"><label><input type="radio" name="publishedGuess" value="first">First ending</label><label><input type="radio" name="publishedGuess" value="second">Second ending</label><label><input type="radio" name="publishedGuess" value="cant_choose">I can’t choose</label></div></fieldset>
       <div class="q"><label>3. How confident are you in that answer?</label><div class="scale" id="confidenceScale"></div><div class="scale-note"><span>1 · not confident</span><span>9 · extremely confident</span></div></div>
-      <div class="q"><label for="whyPreferred">4. Optional: Why did you prefer that ending?</label><textarea id="whyPreferred" name="whyPreferred"></textarea><p class="small muted">Optional comments may contribute to an anonymous aggregate summary shown after the reveal.</p></div>
+      <div class="q"><label for="whyPreferred">4. Optional: Why did you prefer that ending?</label><textarea id="whyPreferred" name="whyPreferred" maxlength="49999"></textarea><p class="small muted">Optional comments may contribute to an anonymous aggregate summary shown after the reveal.</p></div>
       <p id="compareError" class="small warning hidden" role="alert">Please answer questions 1–3 before continuing. Question 4 is optional.</p>
       <div class="actions"><button id="compareBack" class="secondary" type="button">Back</button><button id="compareContinue" type="button">Reveal the two endings</button></div>
     </form>
@@ -152,8 +155,8 @@
   </section>
 
   <section id="results" class="app-screen">
-    <h2>Your results</h2>
-    <div class="card">
+    <h2 class="personal-result">Your results</h2>
+    <div class="card personal-result">
       <div class="result-grid">
         <div class="result-box"><span>Blindness</span><b id="blindnessOut">—</b></div>
         <div class="result-box"><span>Reading mode</span><b id="modeOut">—</b></div>
@@ -164,7 +167,7 @@
       </div>
     </div>
 
-    <div class="card">
+    <div class="card personal-result">
       <h2>Your comments</h2>
       <h3>First ending</h3><div id="firstCommentOut" class="comment-quote muted">No comment entered.</div>
       <h3>Second ending</h3><div id="secondCommentOut" class="comment-quote muted">No comment entered.</div>
@@ -172,22 +175,49 @@
     </div>
 
     <div class="card">
-      <h2>What readers are saying</h2>
-      <p><strong>AI-generated summary of reader responses</strong></p>
-      <p class="muted">This section will summarise anonymous pre-reveal comments once the shared response database is connected. It will not be generated from the post-reveal discussion.</p>
+      <h2>Reader votes</h2>
+      <p class="muted">Preferences recorded before the reveal.</p>
+      <p id="sharedResultsStatus" class="small muted" role="status">Loading reader votes and comments…</p>
+      <button id="retrySharedResults" class="secondary hidden" type="button">Try again</button>
+      <div id="voteTotals" class="result-grid hidden">
+        <div class="result-box"><span>Published ending</span><b id="publishedVotes">0</b></div>
+        <div class="result-box"><span>Alternative ending</span><b id="alternativeVotes">0</b></div>
+        <div class="result-box"><span>No preference</span><b id="noPreferenceVotes">0</b></div>
+      </div>
     </div>
 
     <div class="card">
       <h2>Discussion</h2>
-      <p>Your anonymous discussion name on this browser is:</p>
-      <p class="moon-name" id="discussionName">—</p>
-      <p class="muted">The same browser will keep this name. There are no accounts, passwords or recovery codes, and the discussion name is not connected to your survey answers.</p>
-      <p class="muted">Shared discussion will appear here once its backend is connected.</p>
+      <p id="discussionNameStatus" class="small muted hidden" role="status"></p>
+      <button id="retryDiscussionName" class="secondary hidden" type="button">Try again</button>
+      <form id="discussionForm" class="hidden">
+        <p>Your creature name is <strong class="moon-name" id="discussionName"></strong>.</p>
+        <label for="discussionText">Leave a public comment</label>
+        <textarea id="discussionText" name="comment" maxlength="49999" required></textarea>
+        <p id="discussionError" class="small warning hidden" role="alert"></p>
+        <p id="discussionSuccess" class="small muted hidden" role="status"></p>
+        <button id="postDiscussion" type="submit">Post comment</button>
+      </form>
+      <p id="discussionEmpty" class="small muted hidden">No comments yet.</p>
+      <div id="discussionComments"></div>
     </div>
   </section>
+
+  <dialog id="startOverDialog" aria-labelledby="startOverTitle">
+    <form method="dialog">
+      <h2 id="startOverTitle">Begin afresh?</h2>
+      <p>Any vote you’ve cast will stand, and your earlier remarks will remain under <strong data-current-name></strong>. If you start over, you’ll take a new name and won’t be able to comment as <strong data-current-name></strong> again.</p>
+      <p class="small muted">On a shared computer, another reader can use a private window while you keep your name here.</p>
+      <p id="startOverError" class="small warning hidden" role="alert"></p>
+      <div class="actions">
+        <button class="secondary" type="submit" autofocus>Keep my name</button>
+        <button id="beginAgain" type="button">Begin again</button>
+      </div>
+    </form>
+  </dialog>
 </main>
 
 <footer>Text based on H. G. Wells’s 1901 George Newnes edition. Original illustrations by Claude Allin Shepperson (1901), public domain.</footer>
-<script src="script.js"></script>
+<script src="script.js?v=responses"></script>
 </body>
 </html>
