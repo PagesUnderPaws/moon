@@ -31,12 +31,10 @@
     </div>
     <div class="card" id="buy">
       <h2>Buy a copy</h2>
-      <p>Print-on-demand copies will be available through Amazon and Lulu.</p>
+      <p>Every paperback contains both endings. Your edition is selected at random.</p>
       <div class="actions">
-        <button type="button" disabled>Amazon · Coming soon</button>
-        <button type="button" class="secondary" disabled>Lulu · Coming soon</button>
+        <button type="button" id="buyLulu" class="secondary" disabled>Buy on Lulu</button>
       </div>
-      <p class="small muted">The purchase buttons will be activated when the two print editions are live.</p>
     </div>
   </section>
 
@@ -219,5 +217,34 @@
 
 <footer>Text based on H. G. Wells’s 1901 George Newnes edition. Original illustrations by Claude Allin Shepperson (1901), public domain.</footer>
 <script src="script.js?v=responses"></script>
+<script>
+  (() => {
+    const buyButton = document.getElementById("buyLulu");
+    const listings = [
+      "https://www.lulu.com/shop/h-g-wells/the-first-men-in-the-moon/paperback/product-e7gwg29.html",
+      "https://www.lulu.com/shop/h-g-wells/the-first-men-in-the-moon/paperback/product-nvy77w4.html"
+    ];
+    const assignmentKey = "moon:paperback-assignment";
+    let assignment;
+
+    buyButton.addEventListener("click", () => {
+      if (assignment === undefined) {
+        assignment = Math.random() < 0.5 ? 0 : 1;
+        try {
+          const saved = window.localStorage.getItem(assignmentKey);
+          if (saved === "0" || saved === "1") {
+            assignment = Number(saved);
+          } else {
+            window.localStorage.setItem(assignmentKey, String(assignment));
+          }
+        } catch {
+          // Keep the assignment for this page when browser storage is unavailable.
+        }
+      }
+      window.location.assign(listings[assignment]);
+    });
+    buyButton.disabled = false;
+  })();
+</script>
 </body>
 </html>
