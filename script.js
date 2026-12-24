@@ -38,6 +38,13 @@
   let pendingPostReveal;
   let pendingComment;
   let resultsRequest = 0;
+  let readerRequest = 0;
+  let paused = null;
+
+  const header = $('header');
+  const setHeaderSize = () => document.documentElement.style.setProperty('--header-size', header.offsetHeight+'px');
+  setHeaderSize();
+  if (window.ResizeObserver) new ResizeObserver(setHeaderSize).observe(header);
 
   function saveState(){
     if (TEST_MODE) return;
@@ -97,7 +104,11 @@
     } finally {
       clearTimeout(timeout);
     }
-    if (result?.ok !== true) throw new Error(result?.error || 'The request could not be completed. Please try again.');
+    if (result?.ok !== true) {
+      const error = new Error(result?.error || 'The request could not be completed. Please try again.');
+      error.rejected = result?.ok === false;
+      throw error;
+    }
     return result;
   }
 
@@ -124,6 +135,13 @@
     try {
       await operation();
     } catch (error) {
+      // A definite rejection is safe to correct. A lost acknowledgement
+      // retries the original answers and key, so it cannot change a submitted vote.
+      if (error.rejected && (button.id === 'compareContinue' || button.id === 'postRevealContinue')) {
+        if (button.id === 'compareContinue') pendingComparison = null;
+        else pendingPostReveal = null;
+        button.form.querySelectorAll('button, input, textarea').forEach(control => control.disabled = false);
+      }
       setMessage(errorOut, error.message);
       errorOut.scrollIntoView({behavior:'smooth', block:'center'});
     } finally {
@@ -163,7 +181,9 @@
     if (endingCache[kind]) return endingCache[kind];
     const r = await fetch(ENDING_URLS[kind], {cache:'no-cache'});
     if (!r.ok) throw new Error(`Could not load ${kind} ending (${r.status}).`);
-    endingCache[kind] = await r.text();
+    const text = await r.text();
+    if ((text.match(/<h2[ >]/gi) || []).length !== 2) throw new Error('Incomplete ending');
+    endingCache[kind] = text;
     return endingCache[kind];
   }
 
@@ -174,7 +194,9 @@
     const html = await r.text();
     const holder = document.createElement('div');
     holder.innerHTML = html;
-    novelSections = [...holder.querySelectorAll('.chapter')].map(el => ({
+    const sections = [...holder.querySelectorAll('.chapter')];
+    if (sections.length !== 25 || sections[0].dataset.chapter !== 'title' || sections[24].dataset.chapter !== 'XXIV') throw new Error('Incomplete novel');
+    novelSections = sections.map(el => ({
       html: el.innerHTML,
       chapter: el.dataset.chapter,
       title: el.dataset.title || ''
@@ -216,19 +238,33 @@
   }
 
   async function startOnlineReading(){
-    $('#readerError').classList.add('hidden');
-    $('#readerError').textContent = '';
+    const request = ++readerRequest;
+    const navigation = $('#onlineReader .reader-nav');
+    navigation.classList.add('hidden');
+    $('#readerNext').disabled = true;
+    $('#readerPrev').disabled = true;
+    $('#onlineChapterNav').replaceChildren();
+    $('#onlineReaderText').textContent = 'Loading the novel…';
+    $('#retryReader').classList.add('hidden');
+    setMessage($('#readerError'), '');
+    show('onlineReader');
     try {
-      await Promise.all([loadNovel(), loadEnding(state.order[0]), loadEnding(state.order[1])]);
+      await Promise.all([loadNovel(), loadEnding('published'), loadEnding('alternative')]);
+      if (request !== readerRequest) return;
       state.readerIndex = Math.max(0, Math.min(state.readerIndex || 0, novelSections.length));
       await renderReaderSegment();
-      show('onlineReader');
-    } catch (err) {
-      $('#readerError').textContent = 'The reading text could not be loaded. Make sure index.html, script.js, style.css and the text folder were all uploaded to GitHub.';
-      $('#readerError').classList.remove('hidden');
-      show('onlineReader');
+      if (request !== readerRequest) return;
+      navigation.classList.remove('hidden');
+      $('#readerNext').disabled = false;
+    } catch {
+      if (request !== readerRequest) return;
+      $('#onlineReaderText').textContent = '';
+      setMessage($('#readerError'), 'The book could not be loaded. Check your connection and try again. Your answers are still here.');
+      $('#retryReader').classList.remove('hidden');
     }
   }
+
+  $('#retryReader').addEventListener('click', startOnlineReading);
 
   async function renderReaderSegment(){
     const i = state.readerIndex;
@@ -261,7 +297,7 @@
       <div class="q"><label>1. How much did you enjoy this ending?</label><div class="scale">${makeScale(which+'_enjoy')}</div><div class="scale-note"><span>1 · not at all</span><span>9 · extremely</span></div></div>
       <div class="q"><label>2. How well did this ending fit the novel that came before it?</label><div class="scale">${makeScale(which+'_fit')}</div><div class="scale-note"><span>1 · very poorly</span><span>9 · extremely well</span></div></div>
       <div class="q"><label>3. How satisfying did you find it as an ending to the novel?</label><div class="scale">${makeScale(which+'_satisfying')}</div><div class="scale-note"><span>1 · not at all</span><span>9 · extremely</span></div></div>
-      <div class="q"><label>4. Optional: What are your thoughts on this ending?</label><textarea name="${which}_thoughts" maxlength="49999"></textarea><p class="small muted">Optional comments may contribute to an anonymous aggregate summary shown after the reveal.</p></div>
+      <div class="q"><label>4. Optional: What are your thoughts on this ending?</label><textarea name="${which}_thoughts" maxlength="49999"></textarea><p class="small muted">This comment goes to the project organiser and won’t appear in the public discussion.</p></div>
       <p id="${which}SurveyError" class="small warning hidden" role="alert"></p>
       <div class="actions"><button type="button" class="secondary surveyBack" data-which="${which}">Back</button><button type="button" class="surveyContinue" data-which="${which}">Continue</button></div>`;
   }
@@ -400,6 +436,9 @@
   }
 
   function startQuestionnaire(mode){
+    ++readerRequest;
+    paused = null;
+    $('#resumeReading').classList.add('hidden');
     if (discussionIdentity) saveIdentity(null);
     surveyKey = makeKey();
     pendingComparison = null;
@@ -431,7 +470,27 @@
   }
 
   // Home and mode selection
-  $('#homeBtn').addEventListener('click',()=>show('home'));
+  $('#homeBtn').addEventListener('click',()=>{
+    const current = $('.app-screen.active').id;
+    if (current === 'home') return;
+    ++readerRequest;
+    if (current === 'results') paused = null;
+    else paused = {id:current, scroll:window.scrollY};
+    $('#resumeReading').classList.toggle('hidden', !paused);
+    show('home');
+  });
+  $('#resumeReading').addEventListener('click', () => {
+    if (!paused) return;
+    const {id, scroll} = paused;
+    paused = null;
+    $('#resumeReading').classList.add('hidden');
+    if (id === 'onlineReader' && $('#readerNext').disabled) {
+      void startOnlineReading();
+      return;
+    }
+    show(id);
+    window.scrollTo({top:scroll, behavior:'instant'});
+  });
   $('#startOnline').addEventListener('click',()=>requestStart('online'));
   $('#startBook').addEventListener('click',()=>requestStart('book'));
   $('#returnDiscussion').addEventListener('click',()=>openResults(false));
@@ -448,7 +507,22 @@
   updateDiscussionAccess();
   $('#bookCodeBack').addEventListener('click',()=>show('home'));
   $$('[data-book-code]').forEach(btn=>btn.addEventListener('click',()=>{
-    setBookOrder(btn.dataset.bookCode); buildSurveys(); saveState(); show('screening');
+    const code = btn.dataset.bookCode;
+    if (state.bookCode !== code) {
+      if (state.bookCode) {
+        Object.assign(state, {firstRatings:{}, secondRatings:{}, readAhead:null, comparison:{}, postReveal:{}});
+        $('#compareForm').reset();
+        $('#postRevealForm').reset();
+        $('#compareError').classList.add('hidden');
+        $('#postRevealError').classList.add('hidden');
+        $('#newPreferenceWrap').classList.add('hidden');
+        pendingComparison = pendingPostReveal = null;
+      }
+      setBookOrder(code);
+      buildSurveys();
+    }
+    saveState();
+    show('screening');
   }));
 
   $('#screeningBack').addEventListener('click',()=> show(state.mode==='book'?'bookCode':'home'));
@@ -572,6 +646,7 @@
   $$('input[name="changed"]').forEach(x=>x.addEventListener('change',()=>{
     const yes=$('input[name="changed"][value="yes"]:checked');
     $('#newPreferenceWrap').classList.toggle('hidden',!yes);
+    if (!yes) $$('#newPreferenceWrap input').forEach(input => input.checked = false);
   }));
 
   $('#postRevealContinue').addEventListener('click',event=>{
@@ -588,6 +663,7 @@
         $('#postRevealError').scrollIntoView({behavior:'smooth',block:'center'}); return;
       }
       pendingPostReveal = values(form);
+      if (changed !== 'yes') delete pendingPostReveal.newPreference;
       lockAnswers(form, event.currentTarget);
     }
     const postReveal = pendingPostReveal;
@@ -614,13 +690,11 @@
     if (!identityKey || saving) return;
     if (pendingComment?.text !== text) pendingComment = {key:makeKey(), text};
     const commentKey = pendingComment.key;
-    field.disabled = true;
     setMessage($('#discussionSuccess'), '');
     void saveWithFeedback($('#postDiscussion'), $('#discussionError'), 'Posting…', async ()=>{
       await responseRequest('postComment', {identityKey, commentKey, text});
       pendingComment = null;
       field.value = '';
-      field.disabled = false;
       setMessage($('#discussionSuccess'), 'Comment posted.');
       void refreshSharedResults();
     });

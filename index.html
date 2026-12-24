@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>The First Men in the Moon — A/B Edition</title>
-  <link rel="stylesheet" href="style.css?v=responses">
+  <title>The First Men in the Moon — A Two-Ending Edition</title>
+  <link rel="stylesheet" href="style.css?v=reader2">
 </head>
 <body>
 <header>
   <div class="bar">
-    <div class="brand">The First Men in the Moon — A/B Edition</div>
+    <div class="brand">The First Men in the Moon <span class="edition-label">— A Two-Ending Edition</span></div>
     <nav class="nav"><button class="ghost" id="homeBtn" type="button">Home</button></nav>
   </div>
 </header>
@@ -17,14 +17,15 @@
 <main>
   <section id="home" class="app-screen active">
     <h1>Two final acts. Read both before the reveal.</h1>
-    <p class="lede">This edition presents two versions of the final act of <em>The First Men in the Moon</em>. Read them one at a time, respond to each on its own terms, and only then find out which version is which.</p>
+    <p class="lede">Read the full novel for free online, or follow along with your paperback. You’ll read two versions of the final chapters and tell us which you prefer before we reveal which is which.</p>
     <div class="card">
       <h2>How it works</h2>
-      <p>Choose whether you are reading here or from a printed copy. You will answer three short questions before beginning. The two final acts are presented in different orders so that the first ending is not always the same one.</p>
-      <p class="muted">Please do not search for the ending or skip ahead to the reveal if you want your response to remain blinded.</p>
+      <p>If you’re reading online, answer three short questions to begin. If you have the paperback, start here when you reach the “To the Reader” page after Chapter XXIV. You’ll read both endings, but the order varies from reader to reader.</p>
+      <p class="muted">To keep the surprise, please avoid looking up the ending until you’ve made your choice.</p>
       <p class="muted">Please keep this tab open while you read. If you close or reload it, the questionnaire will start again.</p>
       <div class="actions">
-        <button id="startOnline" type="button">Read online</button>
+        <button id="resumeReading" class="hidden" type="button">Continue where I left off</button>
+        <button id="startOnline" type="button">Read online for free</button>
         <button id="startBook" class="secondary" type="button">I have the book</button>
         <button id="returnDiscussion" class="secondary hidden" type="button">Return to discussion</button>
       </div>
@@ -42,7 +43,7 @@
     <div class="progress">Printed book · Reader code</div>
     <h2>Which code is printed in your copy?</h2>
     <div class="card">
-      <p>Find the reader code printed in your book and select it below. The code only tells this site which final act appears first in your copy.</p>
+      <p>Look at the bottom of the copyright page, just after the title page. Select the letter printed there so the website can follow the order of the endings in your copy.</p>
       <div class="actions code-buttons">
         <button type="button" data-book-code="Z">Z</button>
         <button type="button" data-book-code="X">X</button>
@@ -54,11 +55,11 @@
   <section id="screening" class="app-screen">
     <div class="progress">Step 1 of 7 · Before you read</div>
     <h2>Before you begin</h2>
-    <p class="small muted">Your answers are saved for this project. Shared results show vote totals, and you can post publicly under a creature name after the reveal.</p>
+    <p class="small muted">Your answers are sent to the project organiser when you request the reveal and when you select “See results”. Readers see vote totals. After the reveal, you can also post a public comment under an assigned creature name.</p>
     <form id="screeningForm" class="card" novalidate>
       <fieldset class="q"><legend>1. Before today, had you read the published novel?</legend><div class="choices"><label><input type="radio" name="readBefore" value="yes">Yes</label><label><input type="radio" name="readBefore" value="no">No</label></div></fieldset>
-      <fieldset class="q"><legend>2. Before beginning this experiment, did you remember the published ending well enough that you expected you would recognise it if you saw it?</legend><div class="choices"><label><input type="radio" name="recognise" value="yes">Yes</label><label><input type="radio" name="recognise" value="no">No</label></div></fieldset>
-      <fieldset class="q"><legend>3. Before beginning this experiment, did you already know what distinguishes the two final acts in this edition?</legend><div class="choices"><label><input type="radio" name="knowDifference" value="yes">Yes</label><label><input type="radio" name="knowDifference" value="no">No</label></div></fieldset>
+      <fieldset class="q"><legend>2. Before you started, did you remember the published ending well enough to recognise it?</legend><div class="choices"><label><input type="radio" name="recognise" value="yes">Yes</label><label><input type="radio" name="recognise" value="no">No</label></div></fieldset>
+      <fieldset class="q"><legend>3. Before you started, did you already know what distinguishes the two endings in this edition?</legend><div class="choices"><label><input type="radio" name="knowDifference" value="yes">Yes</label><label><input type="radio" name="knowDifference" value="no">No</label></div></fieldset>
       <p id="screeningError" class="small warning hidden" role="alert">Please answer all three questions before continuing.</p>
       <div class="actions"><button id="screeningBack" class="secondary" type="button">Back</button><button id="screeningContinue" type="button">Continue</button></div>
     </form>
@@ -76,6 +77,7 @@
       </div>
     </div>
     <p id="readerError" class="small warning hidden" role="alert"></p>
+    <button id="retryReader" class="hidden" type="button">Try again</button>
   </section>
 
   <section id="firstEndingOnly" class="app-screen">
@@ -91,7 +93,7 @@
     <div class="progress">Step 2 of 7 · First final act <span class="mode-tag">Printed book</span></div>
     <h2>Read the first final act in your book</h2>
     <div class="card">
-      <p>Read the first final act in your copy. Stop at the divider before the second final act and return here.</p>
+      <p>Read Chapters XXV and XXVI in your copy. Stop at the next “To the Reader” page and return here before reading the second ending.</p>
       <div class="actions"><button id="bookFirstBack" class="secondary" type="button">Back</button><button id="bookFirstDone" type="button">I’ve finished the first final act</button></div>
     </div>
   </section>
@@ -134,7 +136,7 @@
       <fieldset class="q"><legend>1. Which ending did you prefer overall?</legend><div class="choices"><label><input type="radio" name="preferred" value="first">First ending</label><label><input type="radio" name="preferred" value="second">Second ending</label><label><input type="radio" name="preferred" value="none">No preference</label></div></fieldset>
       <fieldset class="q"><legend>2. Which ending do you think appeared in the published novel?</legend><div class="choices"><label><input type="radio" name="publishedGuess" value="first">First ending</label><label><input type="radio" name="publishedGuess" value="second">Second ending</label><label><input type="radio" name="publishedGuess" value="cant_choose">I can’t choose</label></div></fieldset>
       <div class="q"><label>3. How confident are you in that answer?</label><div class="scale" id="confidenceScale"></div><div class="scale-note"><span>1 · not confident</span><span>9 · extremely confident</span></div></div>
-      <div class="q"><label for="whyPreferred">4. Optional: Why did you prefer that ending?</label><textarea id="whyPreferred" name="whyPreferred" maxlength="49999"></textarea><p class="small muted">Optional comments may contribute to an anonymous aggregate summary shown after the reveal.</p></div>
+      <div class="q"><label for="whyPreferred">4. What led you to your choice in question 1? (Optional)</label><textarea id="whyPreferred" name="whyPreferred" maxlength="49999"></textarea><p class="small muted">This comment goes to the project organiser and won’t appear in the public discussion.</p></div>
       <p id="compareError" class="small warning hidden" role="alert">Please answer questions 1–3 before continuing. Question 4 is optional.</p>
       <div class="actions"><button id="compareBack" class="secondary" type="button">Back</button><button id="compareContinue" type="button">Reveal the two endings</button></div>
     </form>
@@ -156,10 +158,10 @@
     <h2 class="personal-result">Your results</h2>
     <div class="card personal-result">
       <div class="result-grid">
-        <div class="result-box"><span>Blindness</span><b id="blindnessOut">—</b></div>
+        <div class="result-box"><span>Prior knowledge of the endings</span><b id="blindnessOut">—</b></div>
         <div class="result-box"><span>Reading mode</span><b id="modeOut">—</b></div>
         <div class="result-box"><span>Read first</span><b id="orderOut">—</b></div>
-        <div class="result-box"><span>Preferred</span><b id="preferenceOut">—</b></div>
+        <div class="result-box"><span>Preferred before the reveal</span><b id="preferenceOut">—</b></div>
         <div class="result-box"><span>Previously read the novel</span><b id="readBeforeOut">—</b></div>
         <div class="result-box hidden" id="sequenceBox"><span>Book-reading sequence</span><b id="sequenceOut">—</b></div>
       </div>
@@ -169,7 +171,7 @@
       <h2>Your comments</h2>
       <h3>First ending</h3><div id="firstCommentOut" class="comment-quote muted">No comment entered.</div>
       <h3>Second ending</h3><div id="secondCommentOut" class="comment-quote muted">No comment entered.</div>
-      <h3>Why you preferred that ending</h3><div id="preferenceCommentOut" class="comment-quote muted">No comment entered.</div>
+      <h3>Your thoughts on the choice</h3><div id="preferenceCommentOut" class="comment-quote muted">No comment entered.</div>
     </div>
 
     <div class="card">
@@ -216,7 +218,7 @@
 </main>
 
 <footer>Text based on H. G. Wells’s 1901 George Newnes edition. Original illustrations by Claude Allin Shepperson (1901), public domain.</footer>
-<script src="script.js?v=responses"></script>
+<script src="script.js?v=reader2"></script>
 <script>
   (() => {
     const buyButton = document.getElementById("buyLulu");
