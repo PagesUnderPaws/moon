@@ -564,7 +564,7 @@
       state.comparison = comparison;
       saveState();
       const publishedPosition=state.order[0]==='published'?'first':'second';
-      $('#revealText').innerHTML=`<p><strong>The ${publishedPosition} ending was the version published by H. G. Wells.</strong></p><p>The other is a reconstructed alternative final act created for this project, with generative AI used during drafting and revision.</p>`;
+      $('#revealText').innerHTML=`<p><strong>The ${publishedPosition} ending was the version published by H. G. Wells.</strong></p><p>The other ending was written for this edition.</p>`;
       show('reveal');
     });
   });
